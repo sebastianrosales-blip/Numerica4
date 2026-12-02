@@ -1,0 +1,6 @@
+{
+  "name": "Numérica 4º ESO",
+  "description": "Aplicación web gamificada para repasar operaciones con números (enteros, fracciones, decimales, potencias y raíces) para 4º de ESO Opción A en España.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

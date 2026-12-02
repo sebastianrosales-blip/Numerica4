@@ -1,0 +1,538 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Primitive Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(authUid) {
+      return isSignedIn() && request.auth.uid == authUid;
+    }
+
+    function matchesStoredAdminPasswordHash(candidateHash) {
+      return candidateHash is string
+        && candidateHash.size() == 64
+        && candidateHash.matches('^[a-f0-9]{64}$')
+        && (
+          (
+            exists(/databases/$(database)/documents/settings/adminAuth)
+            && candidateHash == get(/databases/$(database)/documents/settings/adminAuth).data.passwordHash
+          )
+          || (
+            !exists(/databases/$(database)/documents/settings/adminAuth)
+            && candidateHash == '70875e48635fa3fa8f1ec25df3425958ace350af466e92ac4f67da20ea557045'
+          )
+        );
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/adminSessions/$(request.auth.uid))
+        && (
+          !exists(/databases/$(database)/documents/settings/adminAuth)
+          || get(/databases/$(database)/documents/adminSessions/$(request.auth.uid)).data.authTokenHash
+             == get(/databases/$(database)/documents/settings/adminAuth).data.passwordHash
+        );
+    }
+
+    function hasStudentSession(studentId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/studentSessions/$(request.auth.uid))
+        && get(/databases/$(database)/documents/studentSessions/$(request.auth.uid)).data.studentId == studentId;
+    }
+
+    function isStudentOrAdmin(studentId) {
+      return isAdmin() || hasStudentSession(studentId);
+    }
+
+    function isValidTopicName(topic) {
+      return topic in ['enteros', 'fracciones', 'decimales', 'potencias', 'raices'];
+    }
+
+    function isValidTopicProgress(tp) {
+      return tp is map
+        && tp.size() == 5
+        && tp.enteros is map && tp.enteros.xp is number && tp.enteros.xp >= 0
+        && tp.fracciones is map && tp.fracciones.xp is number && tp.fracciones.xp >= 0
+        && tp.decimales is map && tp.decimales.xp is number && tp.decimales.xp >= 0
+        && tp.potencias is map && tp.potencias.xp is number && tp.potencias.xp >= 0
+        && tp.raices is map && tp.raices.xp is number && tp.raices.xp >= 0;
+    }
+
+    function isValidUserProfile(data, studentId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'photoURL', 'xp', 'level',
+          'currentStreak', 'bestStreak', 'totalAttempts', 'totalCorrect',
+          'unlockedBadges', 'topicProgress', 'verifiedAccessKey', 'rankingVisible',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL', 'xp', 'level',
+          'currentStreak', 'bestStreak', 'totalAttempts', 'totalCorrect',
+          'unlockedBadges', 'topicProgress', 'verifiedAccessKey', 'rankingVisible',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == studentId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.email is string && data.email.size() <= 160
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.xp is number && data.xp >= 0 && data.xp <= 10000000
+        && data.level is number && data.level >= 1 && data.level <= 50
+        && data.currentStreak is number && data.currentStreak >= 0 && data.currentStreak <= 10000
+        && data.bestStreak is number && data.bestStreak >= 0 && data.bestStreak <= 10000
+        && data.totalAttempts is number && data.totalAttempts >= 0 && data.totalAttempts <= 1000000
+        && data.totalCorrect is number && data.totalCorrect >= 0 && data.totalCorrect <= data.totalAttempts
+        && data.unlockedBadges is list && data.unlockedBadges.size() <= 15
+        && isValidTopicProgress(data.topicProgress)
+        && data.verifiedAccessKey is string && data.verifiedAccessKey.size() <= 32
+        && data.rankingVisible is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, studentId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'photoURL', 'xp', 'level', 'bestStreak',
+          'totalCorrect', 'totalAttempts', 'badgesCount',
+          'enterosXp', 'fraccionesXp', 'decimalesXp', 'potenciasXp', 'raicesXp',
+          'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'photoURL', 'xp', 'level', 'bestStreak',
+          'totalCorrect', 'totalAttempts', 'badgesCount',
+          'enterosXp', 'fraccionesXp', 'decimalesXp', 'potenciasXp', 'raicesXp',
+          'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == studentId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.xp is number && data.xp >= 0 && data.xp <= 10000000
+        && data.level is number && data.level >= 1 && data.level <= 50
+        && data.bestStreak is number && data.bestStreak >= 0 && data.bestStreak <= 10000
+        && data.totalAttempts is number && data.totalAttempts >= 0 && data.totalAttempts <= 1000000
+        && data.totalCorrect is number && data.totalCorrect >= 0 && data.totalCorrect <= data.totalAttempts
+        && data.badgesCount is number && data.badgesCount >= 0 && data.badgesCount <= 15
+        && data.enterosXp is number && data.enterosXp >= 0 && data.enterosXp <= 1000000
+        && data.fraccionesXp is number && data.fraccionesXp >= 0 && data.fraccionesXp <= 1000000
+        && data.decimalesXp is number && data.decimalesXp >= 0 && data.decimalesXp <= 1000000
+        && data.potenciasXp is number && data.potenciasXp >= 0 && data.potenciasXp <= 1000000
+        && data.raicesXp is number && data.raicesXp >= 0 && data.raicesXp <= 1000000
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttemptRecord(data, studentId) {
+      return data.keys().hasAll([
+          'uid', 'topic', 'level', 'exercisePrompt', 'userAnswer',
+          'correctAnswer', 'isCorrect', 'conceptTag', 'conceptTitle',
+          'xpEarned', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'topic', 'level', 'exercisePrompt', 'userAnswer',
+          'correctAnswer', 'isCorrect', 'conceptTag', 'conceptTitle',
+          'xpEarned', 'createdAt'
+        ])
+        && data.uid is string && data.uid == studentId
+        && isValidTopicName(data.topic)
+        && data.level is number && data.level >= 1 && data.level <= 3
+        && data.exercisePrompt is string && data.exercisePrompt.size() >= 1 && data.exercisePrompt.size() <= 240
+        && data.userAnswer is string && data.userAnswer.size() >= 1 && data.userAnswer.size() <= 100
+        && data.correctAnswer is string && data.correctAnswer.size() >= 1 && data.correctAnswer.size() <= 100
+        && data.isCorrect is bool
+        && data.conceptTag is string && isValidId(data.conceptTag) && data.conceptTag.size() <= 80
+        && data.conceptTitle is string && data.conceptTitle.size() >= 1 && data.conceptTitle.size() <= 120
+        && data.xpEarned is number && data.xpEarned >= 0 && data.xpEarned <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWeakConceptStat(data, studentId, conceptId) {
+      return data.keys().hasAll([
+          'uid', 'conceptId', 'conceptTitle', 'topic',
+          'mistakeCount', 'resolvedCount', 'lastTip',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'conceptId', 'conceptTitle', 'topic',
+          'mistakeCount', 'resolvedCount', 'lastTip',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == studentId
+        && data.conceptId is string && data.conceptId == conceptId && data.conceptId.size() <= 80
+        && data.conceptTitle is string && data.conceptTitle.size() >= 1 && data.conceptTitle.size() <= 120
+        && isValidTopicName(data.topic)
+        && data.mistakeCount is number && data.mistakeCount >= 1 && data.mistakeCount <= 10000
+        && data.resolvedCount is number && data.resolvedCount >= 0 && data.resolvedCount <= 10000
+        && data.lastTip is string && data.lastTip.size() >= 1 && data.lastTip.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppConfig(data) {
+      return data.keys().hasAll([
+          'loginMode', 'studentAuthMode', 'showRankingToStudents', 'adminSalt', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'loginMode', 'studentAuthMode', 'showRankingToStudents', 'adminSalt', 'updatedBy', 'updatedAt'
+        ])
+        && data.loginMode in ['both', 'email_only', 'key_only', 'email_and_key']
+        && data.studentAuthMode in ['both', 'email_only', 'key_only']
+        && data.showRankingToStudents is bool
+        && data.adminSalt is string && data.adminSalt.size() >= 8 && data.adminSalt.size() <= 64
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminAuth(data) {
+      return data.keys().hasAll(['salt', 'passwordHash', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['salt', 'passwordHash', 'updatedBy', 'updatedAt'])
+        && data.salt is string && data.salt.size() >= 8 && data.salt.size() <= 64
+        && data.passwordHash is string && data.passwordHash.size() == 64 && data.passwordHash.matches('^[a-f0-9]{64}$')
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminSession(data, authUid) {
+      return data.keys().hasAll(['uid', 'authTokenHash', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'authTokenHash', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == authUid && data.uid == request.auth.uid
+        && data.authTokenHash is string && data.authTokenHash.size() == 64 && data.authTokenHash.matches('^[a-f0-9]{64}$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentSession(data, authUid) {
+      return data.keys().hasAll(['uid', 'studentId', 'authMethod', 'keyHash', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'studentId', 'authMethod', 'keyHash', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == authUid && data.uid == request.auth.uid
+        && isValidId(data.studentId)
+        && data.authMethod in ['email', 'key']
+        && data.keyHash is string && data.keyHash.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isAllowedStudentSessionClaim(data) {
+      return (
+        data.authMethod == 'email'
+        && data.keyHash == ''
+        && (
+          !exists(/databases/$(database)/documents/settings/appConfig)
+          || !('studentAuthMode' in get(/databases/$(database)/documents/settings/appConfig).data)
+          || get(/databases/$(database)/documents/settings/appConfig).data.studentAuthMode in ['both', 'email_only']
+        )
+      ) || (
+        data.authMethod == 'key'
+        && data.keyHash.size() == 68
+        && data.keyHash.matches('^key_[a-f0-9]{64}$')
+        && (
+          !exists(/databases/$(database)/documents/settings/appConfig)
+          || !('studentAuthMode' in get(/databases/$(database)/documents/settings/appConfig).data)
+          || get(/databases/$(database)/documents/settings/appConfig).data.studentAuthMode in ['both', 'key_only']
+        )
+        && exists(/databases/$(database)/documents/accessKeys/$(data.keyHash))
+        && get(/databases/$(database)/documents/accessKeys/$(data.keyHash)).data.active == true
+        && get(/databases/$(database)/documents/accessKeys/$(data.keyHash)).data.rosterId == data.studentId
+      );
+    }
+
+    function isValidAccessKeyIndex(data, keyHash) {
+      return data.keys().hasAll(['keyHash', 'rosterId', 'displayName', 'rankingVisible', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['keyHash', 'rosterId', 'displayName', 'rankingVisible', 'active', 'updatedAt'])
+        && data.keyHash is string && data.keyHash == keyHash && data.keyHash.matches('^key_[a-f0-9]{64}$')
+        && isValidId(data.rosterId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.rankingVisible is bool
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentMeta(data, studentId) {
+      return data.keys().hasAll(['rosterId', 'displayName', 'rankingVisible', 'updatedAt'])
+        && data.keys().hasOnly(['rosterId', 'displayName', 'rankingVisible', 'updatedAt'])
+        && data.rosterId is string && data.rosterId == studentId && isValidId(data.rosterId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.rankingVisible is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRosterEntry(data, rosterId) {
+      return data.keys().hasAll([
+          'rosterId', 'email', 'displayName', 'accessKey', 'linkedUid', 'rankingVisible', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'rosterId', 'email', 'displayName', 'accessKey', 'linkedUid', 'rankingVisible', 'createdAt', 'updatedAt'
+        ])
+        && data.rosterId is string && data.rosterId == rosterId && data.rosterId.size() <= 128
+        && data.email is string && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.accessKey is string && data.accessKey.size() <= 32
+        && data.linkedUid is string && data.linkedUid.size() <= 128
+        && data.rankingVisible is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 3. Collection Rules
+
+    // Admin Sessions (Verified against /settings/adminAuth hash)
+    match /adminSessions/{authUid} {
+      allow get: if isValidId(authUid) && isOwner(authUid);
+      allow list: if false;
+
+      allow create: if isValidId(authUid)
+        && isOwner(authUid)
+        && isValidAdminSession(incoming(), authUid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && matchesStoredAdminPasswordHash(incoming().authTokenHash);
+
+      allow update: if isValidId(authUid)
+        && isOwner(authUid)
+        && isValidAdminSession(incoming(), authUid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && matchesStoredAdminPasswordHash(incoming().authTokenHash);
+
+      allow delete: if isValidId(authUid) && isOwner(authUid);
+    }
+
+    // Student Sessions (Links ephemeral auth.uid to deterministic studentId)
+    match /studentSessions/{authUid} {
+      allow get: if isValidId(authUid) && (isOwner(authUid) || isAdmin());
+      allow list: if false;
+
+      allow create: if isValidId(authUid)
+        && isOwner(authUid)
+        && isValidStudentSession(incoming(), authUid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAllowedStudentSessionClaim(incoming());
+
+      allow update: if isValidId(authUid)
+        && isOwner(authUid)
+        && isValidStudentSession(incoming(), authUid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAllowedStudentSessionClaim(incoming());
+
+      allow delete: if isValidId(authUid) && (isOwner(authUid) || isAdmin());
+    }
+
+    // Hash-indexed Access Key lookup (Zero PII, no list)
+    match /accessKeys/{keyHash} {
+      allow get: if isSignedIn() && isValidId(keyHash);
+      allow list: if false;
+
+      allow create, update: if isAdmin()
+        && isValidId(keyHash)
+        && isValidAccessKeyIndex(incoming(), keyHash)
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdmin() && isValidId(keyHash);
+    }
+
+    // Pre-imported Student Metadata (Display name & ranking visibility only, zero PII)
+    match /studentMeta/{studentId} {
+      allow get: if isSignedIn() && isValidId(studentId);
+      allow list: if isAdmin();
+
+      allow create, update: if isAdmin()
+        && isValidId(studentId)
+        && isValidStudentMeta(incoming(), studentId)
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdmin() && isValidId(studentId);
+    }
+
+    // Private Student Profile (Isolated to active student session or verified admin)
+    match /users/{studentId} {
+      allow get: if isValidId(studentId) && isStudentOrAdmin(studentId);
+      allow list: if isAdmin();
+
+      allow create: if isValidId(studentId)
+        && isStudentOrAdmin(studentId)
+        && isValidUserProfile(incoming(), studentId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(studentId)
+        && isValidUserProfile(incoming(), studentId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            hasStudentSession(studentId)
+            && incoming().rankingVisible == existing().rankingVisible
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+              ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['verifiedAccessKey', 'updatedAt'])
+              ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'xp', 'level', 'currentStreak', 'bestStreak',
+                'totalAttempts', 'totalCorrect', 'unlockedBadges',
+                'topicProgress', 'updatedAt'
+              ])
+            )
+          )
+        );
+
+      allow delete: if isValidId(studentId) && isStudentOrAdmin(studentId);
+
+      // Subcollection: Immutable Attempt History (Master Gate on parent /users/{studentId})
+      match /attempts/{attemptId} {
+        allow get: if isValidId(studentId) && isValidId(attemptId)
+          && isStudentOrAdmin(studentId)
+          && exists(/databases/$(database)/documents/users/$(studentId));
+        allow list: if isStudentOrAdmin(studentId) && existing().uid == studentId;
+
+        allow create: if isStudentOrAdmin(studentId)
+          && isValidId(studentId)
+          && isValidId(attemptId)
+          && isValidAttemptRecord(incoming(), studentId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(studentId));
+
+        allow update: if false;
+        allow delete: if isValidId(studentId) && isValidId(attemptId) && isStudentOrAdmin(studentId);
+      }
+
+      // Subcollection: Weak Concepts / Areas of Improvement
+      match /weakConcepts/{conceptId} {
+        allow get: if isValidId(studentId) && isValidId(conceptId)
+          && isStudentOrAdmin(studentId)
+          && exists(/databases/$(database)/documents/users/$(studentId));
+        allow list: if isStudentOrAdmin(studentId) && existing().uid == studentId;
+
+        allow create: if isStudentOrAdmin(studentId)
+          && isValidId(studentId)
+          && isValidId(conceptId)
+          && isValidWeakConceptStat(incoming(), studentId, conceptId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(studentId));
+
+        allow update: if isStudentOrAdmin(studentId)
+          && isValidId(studentId)
+          && isValidId(conceptId)
+          && isValidWeakConceptStat(incoming(), studentId, conceptId)
+          && incoming().uid == existing().uid
+          && incoming().conceptId == existing().conceptId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(studentId))
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['mistakeCount', 'lastTip', 'updatedAt'])
+            ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['resolvedCount', 'updatedAt'])
+          );
+
+        allow delete: if isValidId(studentId) && isValidId(conceptId) && isStudentOrAdmin(studentId);
+      }
+    }
+
+    // Public Global Leaderboard (Zero PII)
+    match /leaderboard/{studentId} {
+      allow get: if isSignedIn() && isValidId(studentId) && (isAdmin() || hasStudentSession(studentId) || (resource != null && existing().isPublic == true));
+      allow list: if isSignedIn() && (existing().isPublic == true || isAdmin());
+
+      allow create: if isValidId(studentId)
+        && isValidLeaderboardEntry(incoming(), studentId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isStudentOrAdmin(studentId);
+
+      allow update: if isValidId(studentId)
+        && isValidLeaderboardEntry(incoming(), studentId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            hasStudentSession(studentId)
+            && incoming().isPublic == existing().isPublic
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'photoURL', 'xp', 'level', 'bestStreak',
+              'totalCorrect', 'totalAttempts', 'badgesCount',
+              'enterosXp', 'fraccionesXp', 'decimalesXp', 'potenciasXp', 'raicesXp',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(studentId) && isStudentOrAdmin(studentId);
+    }
+
+    // Global App Configuration (Access Mode, Ranking Visibility, Admin Salt)
+    match /settings/appConfig {
+      allow get: if isSignedIn();
+      allow list, delete: if false;
+
+      allow create, update: if isAdmin()
+        && isValidAppConfig(incoming())
+        && incoming().updatedAt == request.time;
+    }
+
+    // Admin Credential Hash (Strictly Admin-Only)
+    match /settings/adminAuth {
+      allow get: if isAdmin();
+      allow list, delete: if false;
+
+      allow create: if isAdmin()
+        && isValidAdminAuth(incoming())
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidAdminAuth(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'salt', 'passwordHash', 'updatedBy', 'updatedAt'
+        ]);
+    }
+
+    // Authorized Student Roster & Access Keys (Strictly Admin-Only)
+    match /roster/{rosterId} {
+      allow get, list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(rosterId)
+        && isValidRosterEntry(incoming(), rosterId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(rosterId)
+        && isValidRosterEntry(incoming(), rosterId)
+        && incoming().rosterId == existing().rosterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdmin() && isValidId(rosterId);
+    }
+  }
+}

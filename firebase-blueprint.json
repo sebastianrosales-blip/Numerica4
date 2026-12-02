@@ -1,0 +1,574 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil académico del estudiante de 4º ESO con progreso por apartados, rachas y medallas.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "xp": {
+          "type": "integer"
+        },
+        "level": {
+          "type": "integer"
+        },
+        "currentStreak": {
+          "type": "integer"
+        },
+        "bestStreak": {
+          "type": "integer"
+        },
+        "totalAttempts": {
+          "type": "integer"
+        },
+        "totalCorrect": {
+          "type": "integer"
+        },
+        "unlockedBadges": {
+          "type": "array",
+          "description": "Lista acotada de identificadores de medallas desbloqueadas (máximo 15)."
+        },
+        "topicProgress": {
+          "type": "object",
+          "description": "Progreso estructurado en los 5 apartados numéricos (enteros, fracciones, decimales, potencias, raices)."
+        },
+        "verifiedAccessKey": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Última clave de acceso verificada por el alumno."
+        },
+        "rankingVisible": {
+          "type": "boolean",
+          "description": "Controlado por el administrador para mostrar u ocultar al alumno del ranking."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "photoURL",
+        "xp",
+        "level",
+        "currentStreak",
+        "bestStreak",
+        "totalAttempts",
+        "totalCorrect",
+        "unlockedBadges",
+        "topicProgress",
+        "verifiedAccessKey",
+        "rankingVisible",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Entrada pública sin datos personales sensibles (PII) para la tabla de clasificación global.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "xp": {
+          "type": "integer"
+        },
+        "level": {
+          "type": "integer"
+        },
+        "bestStreak": {
+          "type": "integer"
+        },
+        "totalCorrect": {
+          "type": "integer"
+        },
+        "totalAttempts": {
+          "type": "integer"
+        },
+        "badgesCount": {
+          "type": "integer"
+        },
+        "enterosXp": {
+          "type": "integer"
+        },
+        "fraccionesXp": {
+          "type": "integer"
+        },
+        "decimalesXp": {
+          "type": "integer"
+        },
+        "potenciasXp": {
+          "type": "integer"
+        },
+        "raicesXp": {
+          "type": "integer"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "photoURL",
+        "xp",
+        "level",
+        "bestStreak",
+        "totalCorrect",
+        "totalAttempts",
+        "badgesCount",
+        "enterosXp",
+        "fraccionesXp",
+        "decimalesXp",
+        "potenciasXp",
+        "raicesXp",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AttemptRecord": {
+      "title": "AttemptRecord",
+      "description": "Registro inmutable de cada ejercicio resuelto por el alumno con su concepto asociado.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topic": {
+          "type": "string",
+          "enum": ["enteros", "fracciones", "decimales", "potencias", "raices"]
+        },
+        "level": {
+          "type": "integer"
+        },
+        "exercisePrompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "userAnswer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "correctAnswer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "isCorrect": {
+          "type": "boolean"
+        },
+        "conceptTag": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "conceptTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "xpEarned": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "topic",
+        "level",
+        "exercisePrompt",
+        "userAnswer",
+        "correctAnswer",
+        "isCorrect",
+        "conceptTag",
+        "conceptTitle",
+        "xpEarned",
+        "createdAt"
+      ]
+    },
+    "WeakConceptStat": {
+      "title": "WeakConceptStat",
+      "description": "Estadística acumulada de áreas de mejora por concepto matemático fallido.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "conceptId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "conceptTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "topic": {
+          "type": "string",
+          "enum": ["enteros", "fracciones", "decimales", "potencias", "raices"]
+        },
+        "mistakeCount": {
+          "type": "integer"
+        },
+        "resolvedCount": {
+          "type": "integer"
+        },
+        "lastTip": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "conceptId",
+        "conceptTitle",
+        "topic",
+        "mistakeCount",
+        "resolvedCount",
+        "lastTip",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Configuración global de acceso de alumnos (ambos métodos, solo correo o solo clave), visibilidad del ranking y sal pública del administrador.",
+      "type": "object",
+      "properties": {
+        "loginMode": {
+          "type": "string",
+          "enum": ["both", "email_only", "key_only", "email_and_key"]
+        },
+        "studentAuthMode": {
+          "type": "string",
+          "enum": ["both", "email_only", "key_only"]
+        },
+        "showRankingToStudents": {
+          "type": "boolean"
+        },
+        "adminSalt": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["loginMode", "studentAuthMode", "showRankingToStudents", "adminSalt", "updatedBy", "updatedAt"]
+    },
+    "AdminAuthConfig": {
+      "title": "AdminAuthConfig",
+      "description": "Credencial con sal y hash SHA-256 de la contraseña del administrador.",
+      "type": "object",
+      "properties": {
+        "salt": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "passwordHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["salt", "passwordHash", "updatedBy", "updatedAt"]
+    },
+    "AdminSession": {
+      "title": "AdminSession",
+      "description": "Sesión verificada de administrador vinculada al UID de sesión de Firebase Auth.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authTokenHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "authTokenHash", "createdAt", "updatedAt"]
+    },
+    "StudentSession": {
+      "title": "StudentSession",
+      "description": "Sesión activa de alumno que vincula su auth.uid temporal con su identificador académico estable.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authMethod": {
+          "type": "string",
+          "enum": ["email", "key"]
+        },
+        "keyHash": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "studentId", "authMethod", "keyHash", "createdAt", "updatedAt"]
+    },
+    "AccessKeyIndex": {
+      "title": "AccessKeyIndex",
+      "description": "Índice cifrado mediante hash SHA-256 para validar claves de acceso de alumnos sin exponer correos ni listar claves.",
+      "type": "object",
+      "properties": {
+        "keyHash": {
+          "type": "string",
+          "minLength": 68,
+          "maxLength": 80,
+          "pattern": "^key_[a-f0-9]{64}$"
+        },
+        "rosterId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "rankingVisible": {
+          "type": "boolean"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["keyHash", "rosterId", "displayName", "rankingVisible", "active", "updatedAt"]
+    },
+    "StudentMeta": {
+      "title": "StudentMeta",
+      "description": "Metadatos públicos mínimos del alumno pre-importado (nombre y visibilidad, sin correo ni clave).",
+      "type": "object",
+      "properties": {
+        "rosterId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "rankingVisible": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["rosterId", "displayName", "rankingVisible", "updatedAt"]
+    },
+    "StudentRosterEntry": {
+      "title": "StudentRosterEntry",
+      "description": "Listado administrativo de alumnos con correo, nombre, clave de acceso asignada y estado de ranking.",
+      "type": "object",
+      "properties": {
+        "rosterId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "accessKey": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "linkedUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "rankingVisible": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "rosterId",
+        "email",
+        "displayName",
+        "accessKey",
+        "linkedUid",
+        "rankingVisible",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfil privado y progreso académico completo del alumno."
+    },
+    "/users/{userId}/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/AttemptRecord" },
+      "description": "Historial detallado e inmutable de ejercicios realizados."
+    },
+    "/users/{userId}/weakConcepts/{conceptId}": {
+      "schema": { "$ref": "#/entities/WeakConceptStat" },
+      "description": "Áreas de mejora detectadas a partir de los errores cometidos."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Tabla de clasificación global pública sin información personal sensible."
+    },
+    "/settings/appConfig": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Configuración global de entrada y visibilidad de ranking."
+    },
+    "/settings/adminAuth": {
+      "schema": { "$ref": "#/entities/AdminAuthConfig" },
+      "description": "Hash con sal de la contraseña del administrador (solo accesible por admin)."
+    },
+    "/adminSessions/{authUid}": {
+      "schema": { "$ref": "#/entities/AdminSession" },
+      "description": "Sesiones activas de administrador verificadas mediante hash."
+    },
+    "/studentSessions/{authUid}": {
+      "schema": { "$ref": "#/entities/StudentSession" },
+      "description": "Sesiones activas de alumnos vinculando su auth.uid con su perfil."
+    },
+    "/accessKeys/{keyHash}": {
+      "schema": { "$ref": "#/entities/AccessKeyIndex" },
+      "description": "Índice por hash SHA-256 para validar claves de acceso de alumnos."
+    },
+    "/studentMeta/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentMeta" },
+      "description": "Nombre y visibilidad de alumnos pre-registrados sin datos privados."
+    },
+    "/roster/{rosterId}": {
+      "schema": { "$ref": "#/entities/StudentRosterEntry" },
+      "description": "Registro administrativo de alumnos importados y claves de acceso asignadas."
+    }
+  }
+}
