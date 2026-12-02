@@ -57,11 +57,19 @@ export function Header({
           </button>
 
           {isAuthenticated && (
-            <div className="hidden sm:flex items-center gap-2 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/80 rounded-full px-3 py-1 text-xs text-indigo-900 dark:text-indigo-200 font-medium truncate">
+            <div
+              title={userEmail || userDisplayName || 'Conectado'}
+              className="hidden sm:flex items-center gap-2 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/80 rounded-full px-3 py-1 text-xs text-indigo-900 dark:text-indigo-200 font-medium max-w-[260px]"
+            >
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
               <span className="truncate">
                 {userDisplayName || userEmail || 'Conectado'}
               </span>
+              {userEmail && userDisplayName && userEmail !== userDisplayName && (
+                <span className="hidden lg:inline text-[11px] text-indigo-700/80 dark:text-indigo-300/80 truncate">
+                  · {userEmail}
+                </span>
+              )}
             </div>
           )}
         </div>

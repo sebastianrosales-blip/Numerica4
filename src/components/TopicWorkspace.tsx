@@ -201,12 +201,12 @@ export function TopicWorkspace({
     const trimmed = raw.trim();
     if (!trimmed) return;
     const correct = isExerciseCorrect(current, trimmed);
+    const nextHp = correct ? Math.max(0, bossHp - 20) : bossHp;
 
     if (correct) {
       playSound('correct');
-      const nextHp = Math.max(0, bossHp - 20);
       setBossHp(nextHp);
-      setBossFeedback({ type: 'hit', text: '💥 ¡ATAQUE CRÍTICO! -20% de energía del Reto' });
+      setBossFeedback({ type: 'hit', text: '💥 ¡ATAQUE CRÍTICO! -20% de energía de la IA' });
       if (nextHp === 0) {
         setBossFinished(true);
         setBossResult('win');
@@ -215,7 +215,7 @@ export function TopicWorkspace({
       }
     } else {
       playSound('wrong');
-      setBossFeedback({ type: 'miss', text: '🛡️ ¡ATAQUE BLOQUEADO! Fallaste, la energía del Reto se mantiene' });
+      setBossFeedback({ type: 'miss', text: '🛡️ ¡ATAQUE BLOQUEADO! Fallaste, la energía de la IA se mantiene' });
     }
 
     const list = bossExercisesRef.current;
@@ -226,8 +226,9 @@ export function TopicWorkspace({
       setBossInput('');
     } else {
       setBossFinished(true);
-      setBossResult(bossHp <= 20 ? 'win' : 'lose');
-      if (bossHp <= 20) playSound('levelup');
+      const won = nextHp === 0;
+      setBossResult(won ? 'win' : 'lose');
+      if (won) playSound('levelup');
     }
   };
 
@@ -467,7 +468,7 @@ export function TopicWorkspace({
             }`}
           >
             <ShieldAlert className="w-3.5 h-3.5" />
-            Reto Máximo
+            Ataque a la IA
           </button>
           <button
             type="button"
@@ -601,14 +602,14 @@ export function TopicWorkspace({
           <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
             <div className="text-left">
               <span className="text-xs font-mono font-semibold text-red-600 uppercase">
-                Modo Reto Máximo
+                Modo Ataque a la IA
               </span>
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-                Matemagus el Imparable
+                IA Numérica · Núcleo Central
               </h2>
             </div>
             <div className="text-right">
-              <span className="text-xs text-slate-500">Energía del reto</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">Energía de la IA</span>
               <div className="font-mono text-xl font-bold text-red-600">{bossHp}%</div>
             </div>
           </div>
@@ -628,20 +629,20 @@ export function TopicWorkspace({
                   <>
                     <Trophy className="w-12 h-12 text-emerald-500 mx-auto" />
                     <h3 className="text-2xl font-bold text-slate-900 dark:text-white">
-                      ¡Has completado el Reto Máximo!
+                      ¡Has derrotado a la IA!
                     </h3>
                     <p className="text-sm text-slate-600 dark:text-slate-400">
-                      Demostraste un dominio absoluto de {meta.title}. +100 XP extra.
+                      Demostraste un dominio absoluto de {meta.title}.
                     </p>
                   </>
                 ) : (
                   <>
                     <XCircle className="w-12 h-12 text-red-500 mx-auto" />
                     <h3 className="text-2xl font-bold text-slate-900 dark:text-white">
-                      El Reto Máximo resistió tu ataque
+                      La IA resistió tu ataque
                     </h3>
                     <p className="text-sm text-slate-600 dark:text-slate-400">
-                      Repasa las reglas y vuelve a intentarlo para superarlo.
+                      Repasa las reglas y vuelve a intentarlo para superarla.
                     </p>
                   </>
                 )}
@@ -652,7 +653,7 @@ export function TopicWorkspace({
                 className="px-6 py-3 text-sm font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl transition-colors inline-flex items-center gap-2"
               >
                 <RotateCcw className="w-4 h-4" />
-                Reintentar Reto Máximo
+                Reintentar Ataque a la IA
               </button>
             </div>
           ) : bossCurrentExercise ? (

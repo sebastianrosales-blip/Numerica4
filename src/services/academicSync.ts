@@ -27,6 +27,7 @@ import {
   AppConfig,
   AttemptRecord,
   DifficultyLevel,
+  EmailIndex,
   Exercise,
   LeaderboardEntry,
   StudentAuthMode,
@@ -45,10 +46,14 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   studentAuthMode: 'both',
   showRankingToStudents: true,
   adminSalt: INITIAL_ADMIN_SALT,
+  configVersion: 2,
   updatedBy: '',
 };
 
 export function getEffectiveStudentAuthMode(config: AppConfig): StudentAuthMode {
+  if (config.configVersion !== 2) {
+    return 'both';
+  }
   if (
     config.studentAuthMode === 'both' ||
     config.studentAuthMode === 'email_only' ||
@@ -56,8 +61,6 @@ export function getEffectiveStudentAuthMode(config: AppConfig): StudentAuthMode 
   ) {
     return config.studentAuthMode;
   }
-  if (config.loginMode === 'key_only') return 'key_only';
-  if (config.loginMode === 'email_only') return 'both';
   return 'both';
 }
 
@@ -73,6 +76,12 @@ export async function emailToRosterId(email: string): Promise<string> {
   const normalized = email.trim().toLowerCase();
   const hex = await sha256Hex(normalized);
   return `stu_${hex}`;
+}
+
+export async function emailToHashId(email: string): Promise<string> {
+  const normalized = email.trim().toLowerCase();
+  const hex = await sha256Hex(normalized);
+  return `email_${hex}`;
 }
 
 export async function accessKeyToHashId(accessKey: string): Promise<string> {
@@ -173,6 +182,7 @@ export function computeUnlockedBadges(
     xp: number;
     bestStreak: number;
     totalAttempts: number;
+    totalCorrect?: number;
     topicProgress: TopicProgressMap;
     roundScore?: number;
     roundLevel?: DifficultyLevel;
@@ -182,6 +192,9 @@ export function computeUnlockedBadges(
 
   if (params.totalAttempts >= 5) set.add('primer_paso');
   if (params.bestStreak >= 5) set.add('racha_fuego');
+  if (params.bestStreak >= 10) set.add('racha_10');
+  if ((params.totalCorrect ?? 0) >= 25) set.add('precision_25');
+  if (params.totalAttempts >= 50) set.add('veterano_50');
   if (params.xp >= 1000) set.add('constancia_1000');
 
   if (params.topicProgress.enteros.bestScoreL3 >= 3) set.add('maestro_enteros');
@@ -196,6 +209,9 @@ export function computeUnlockedBadges(
 
   const allTopicsPracticed = TOPIC_ORDER.every((t) => params.topicProgress[t].attempts > 0);
   if (allTopicsPracticed) set.add('explorador_total');
+
+  const allTopicsMastered = TOPIC_ORDER.every((t) => params.topicProgress[t].bestScoreL3 >= 3);
+  if (allTopicsMastered) set.add('maestro_total');
 
   return Array.from(set).slice(0, 15);
 }
@@ -214,30 +230,42 @@ async function upsertStudentSession(params: {
     existingSnap = null;
   }
 
-  if (existingSnap?.exists()) {
-    await updateDoc(sessionRef, {
-      studentId: params.studentId,
-      authMethod: params.authMethod,
-      keyHash: params.keyHash,
-      updatedAt: serverTimestamp(),
-    });
-  } else {
-    await setDoc(sessionRef, {
-      uid: params.authUid,
-      studentId: params.studentId,
-      authMethod: params.authMethod,
-      keyHash: params.keyHash,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  }
-
-  return {
+  const payload = {
     uid: params.authUid,
     studentId: params.studentId,
     authMethod: params.authMethod,
     keyHash: params.keyHash,
   };
+
+  if (existingSnap?.exists()) {
+    try {
+      await updateDoc(sessionRef, {
+        studentId: params.studentId,
+        authMethod: params.authMethod,
+        keyHash: params.keyHash,
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      try {
+        await deleteDoc(sessionRef);
+      } catch {
+        // ignore delete errors
+      }
+      await setDoc(sessionRef, {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } else {
+    await setDoc(sessionRef, {
+      ...payload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  return payload;
 }
 
 export async function ensureStudentProfile(params: {
@@ -302,18 +330,29 @@ export async function ensureStudentProfile(params: {
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `users/${params.studentId}`);
     }
-  } else if (
-    params.verifiedAccessKey &&
-    existingUser &&
-    existingUser.verifiedAccessKey !== verifiedKey
-  ) {
-    try {
-      await updateDoc(userRef, {
-        verifiedAccessKey: verifiedKey,
-        updatedAt: serverTimestamp(),
-      });
-    } catch (error) {
-      console.warn(`No se pudo actualizar verifiedAccessKey de ${params.studentId}:`, error);
+  } else if (existingUser) {
+    if (
+      params.verifiedAccessKey &&
+      existingUser.verifiedAccessKey !== verifiedKey
+    ) {
+      try {
+        await updateDoc(userRef, {
+          verifiedAccessKey: verifiedKey,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        console.warn(`No se pudo actualizar verifiedAccessKey de ${params.studentId}:`, error);
+      }
+    }
+    if (!existingUser.email && normalizedEmail) {
+      try {
+        await updateDoc(userRef, {
+          email: normalizedEmail,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        console.warn(`No se pudo vincular el correo de ${params.studentId}:`, error);
+      }
     }
   }
 
@@ -382,19 +421,38 @@ export async function signInStudentWithEmail(params: {
   if (getEffectiveStudentAuthMode(config) === 'key_only') {
     return {
       ok: false,
-      error: 'El profesor ha activado la entrada exclusiva con clave de acceso.',
+      error: 'El profesor ha activado la entrada exclusiva con código de acceso.',
     };
   }
 
-  const studentId = await emailToRosterId(email);
-  let meta: StudentMeta | null = null;
+  const emailHash = await emailToHashId(email);
+  const fallbackStudentId = await emailToRosterId(email);
+
+  let indexedEntry: EmailIndex | null = null;
   try {
-    const metaSnap = await getDoc(doc(db, 'studentMeta', studentId));
-    if (metaSnap.exists()) {
-      meta = metaSnap.data() as StudentMeta;
+    const idxSnap = await getDoc(doc(db, 'emailIndex', emailHash));
+    if (idxSnap.exists()) {
+      indexedEntry = idxSnap.data() as EmailIndex;
     }
   } catch {
-    meta = null;
+    indexedEntry = null;
+  }
+
+  if (indexedEntry && !indexedEntry.active) {
+    return { ok: false, error: 'Este acceso por correo ha sido desactivado.' };
+  }
+
+  const studentId = indexedEntry?.studentId || fallbackStudentId;
+  let meta: StudentMeta | null = null;
+  if (!indexedEntry) {
+    try {
+      const metaSnap = await getDoc(doc(db, 'studentMeta', studentId));
+      if (metaSnap.exists()) {
+        meta = metaSnap.data() as StudentMeta;
+      }
+    } catch {
+      meta = null;
+    }
   }
 
   try {
@@ -406,18 +464,38 @@ export async function signInStudentWithEmail(params: {
     });
 
     const fallbackName = email.split('@')[0] || 'Estudiante';
-    const chosenName = meta?.displayName || params.displayName?.trim() || fallbackName;
+    const chosenName = clampStr(
+      indexedEntry?.displayName || meta?.displayName || params.displayName || fallbackName,
+      60,
+      'Estudiante'
+    );
+    const rankingVisible = indexedEntry?.rankingVisible ?? meta?.rankingVisible ?? true;
 
     await ensureStudentProfile({
       studentId,
       email,
       displayName: chosenName,
-      rankingVisible: meta?.rankingVisible ?? true,
+      rankingVisible,
     });
+
+    if (!indexedEntry) {
+      try {
+        await setDoc(doc(db, 'emailIndex', emailHash), {
+          emailHash,
+          studentId,
+          displayName: chosenName,
+          rankingVisible,
+          active: true,
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // ignore if already created concurrently or blocked
+      }
+    }
 
     return { ok: true, session };
   } catch (err) {
-    console.error(err);
+    console.error('Error en signInStudentWithEmail:', err);
     return {
       ok: false,
       error: 'No se pudo iniciar la sesión con tu correo. Comprueba los permisos de Firebase.',
@@ -682,6 +760,7 @@ export async function recordExerciseAttempt(params: {
     xp: nextXp,
     bestStreak: nextBestStreak,
     totalAttempts: nextTotalAttempts,
+    totalCorrect: nextTotalCorrect,
     topicProgress: nextTopicProgress,
   });
 
@@ -826,6 +905,7 @@ export async function recordRoundCompletion(params: {
     xp: profile.xp,
     bestStreak: profile.bestStreak,
     totalAttempts: profile.totalAttempts,
+    totalCorrect: profile.totalCorrect,
     topicProgress: nextTopicProgress,
     roundScore: clampedScore,
     roundLevel: level,

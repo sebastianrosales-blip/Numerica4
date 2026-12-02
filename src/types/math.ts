@@ -22,6 +22,7 @@ export interface AppConfig {
   studentAuthMode?: StudentAuthMode;
   showRankingToStudents: boolean;
   adminSalt?: string;
+  configVersion?: number;
   updatedBy: string;
   updatedAt?: unknown;
 }
@@ -29,6 +30,7 @@ export interface AppConfig {
 export interface AdminAuthConfig {
   salt: string;
   passwordHash: string;
+  policyVersion?: number;
   updatedBy: string;
   updatedAt?: unknown;
 }
@@ -45,6 +47,15 @@ export interface StudentSession {
 export interface AccessKeyIndex {
   keyHash: string;
   rosterId: string;
+  displayName: string;
+  rankingVisible: boolean;
+  active: boolean;
+  updatedAt?: unknown;
+}
+
+export interface EmailIndex {
+  emailHash: string;
+  studentId: string;
   displayName: string;
   rankingVisible: boolean;
   active: boolean;

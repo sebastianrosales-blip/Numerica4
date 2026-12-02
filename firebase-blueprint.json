@@ -316,6 +316,9 @@
           "minLength": 8,
           "maxLength": 64
         },
+        "configVersion": {
+          "type": "integer"
+        },
         "updatedBy": {
           "type": "string",
           "maxLength": 128
@@ -342,6 +345,9 @@
           "minLength": 64,
           "maxLength": 64,
           "pattern": "^[a-f0-9]{64}$"
+        },
+        "policyVersion": {
+          "type": "integer"
         },
         "updatedBy": {
           "type": "string",
@@ -448,6 +454,40 @@
         }
       },
       "required": ["keyHash", "rosterId", "displayName", "rankingVisible", "active", "updatedAt"]
+    },
+    "EmailIndex": {
+      "title": "EmailIndex",
+      "description": "Índice cifrado mediante hash SHA-256 del correo electrónico para reconocer cuentas existentes sin exponer correos ni permitir listados.",
+      "type": "object",
+      "properties": {
+        "emailHash": {
+          "type": "string",
+          "minLength": 70,
+          "maxLength": 80,
+          "pattern": "^email_[a-f0-9]{64}$"
+        },
+        "studentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "rankingVisible": {
+          "type": "boolean"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["emailHash", "studentId", "displayName", "rankingVisible", "active", "updatedAt"]
     },
     "StudentMeta": {
       "title": "StudentMeta",
@@ -561,6 +601,10 @@
     "/accessKeys/{keyHash}": {
       "schema": { "$ref": "#/entities/AccessKeyIndex" },
       "description": "Índice por hash SHA-256 para validar claves de acceso de alumnos."
+    },
+    "/emailIndex/{emailHash}": {
+      "schema": { "$ref": "#/entities/EmailIndex" },
+      "description": "Índice por hash SHA-256 del correo para reconocer cuentas de alumnos existentes."
     },
     "/studentMeta/{studentId}": {
       "schema": { "$ref": "#/entities/StudentMeta" },

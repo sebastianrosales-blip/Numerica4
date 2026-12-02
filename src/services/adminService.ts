@@ -29,6 +29,7 @@ import {
 import {
   accessKeyToHashId,
   DEFAULT_APP_CONFIG,
+  emailToHashId,
   emailToRosterId,
   ensureFirebaseAuthSession,
   INITIAL_ADMIN_SALT,
@@ -83,8 +84,9 @@ export async function signInAsAdminWithPassword(
   }
 
   const currentConfig = await readCurrentAppConfig();
-  const salt = currentConfig.adminSalt || INITIAL_ADMIN_SALT;
-  const authTokenHash = await hashAdminPassword(salt, inputPassword);
+  const primarySalt = currentConfig.adminSalt || INITIAL_ADMIN_SALT;
+  const candidateSalts =
+    primarySalt === INITIAL_ADMIN_SALT ? [primarySalt] : [primarySalt, INITIAL_ADMIN_SALT];
 
   const sessionRef = doc(db, 'adminSessions', fbUser.uid);
   let existingSession = null;
@@ -94,22 +96,36 @@ export async function signInAsAdminWithPassword(
     existingSession = null;
   }
 
-  try {
-    if (existingSession?.exists()) {
-      await updateDoc(sessionRef, {
-        authTokenHash,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(sessionRef, {
-        uid: fbUser.uid,
-        authTokenHash,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+  let authenticatedSalt = primarySalt;
+  let authed = false;
+  let lastError: unknown = null;
+
+  for (const saltCandidate of candidateSalts) {
+    const authTokenHash = await hashAdminPassword(saltCandidate, inputPassword);
+    try {
+      if (existingSession?.exists()) {
+        await updateDoc(sessionRef, {
+          authTokenHash,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(sessionRef, {
+          uid: fbUser.uid,
+          authTokenHash,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      authenticatedSalt = saltCandidate;
+      authed = true;
+      break;
+    } catch (err) {
+      lastError = err;
     }
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+  }
+
+  if (!authed) {
+    const msg = lastError instanceof Error ? lastError.message : String(lastError);
     if (msg.toLowerCase().includes('permission')) {
       return { ok: false, error: 'Contraseña de administrador incorrecta.' };
     }
@@ -118,13 +134,16 @@ export async function signInAsAdminWithPassword(
 
   try {
     const authSnap = await getDoc(doc(db, 'settings', 'adminAuth'));
-    if (!authSnap.exists()) {
+    const authData = authSnap.exists() ? (authSnap.data() as AdminAuthConfig) : null;
+    if (!authSnap.exists() || authData?.policyVersion !== 2) {
       await setDoc(doc(db, 'settings', 'adminAuth'), {
         salt: INITIAL_ADMIN_SALT,
         passwordHash: INITIAL_ADMIN_HASH,
+        policyVersion: 2,
         updatedBy: fbUser.uid,
         updatedAt: serverTimestamp(),
       });
+      authenticatedSalt = INITIAL_ADMIN_SALT;
     }
   } catch (err) {
     console.warn('No se pudo inicializar settings/adminAuth:', err);
@@ -137,18 +156,20 @@ export async function signInAsAdminWithPassword(
         loginMode: 'both',
         studentAuthMode: 'both',
         showRankingToStudents: true,
-        adminSalt: salt,
+        adminSalt: authenticatedSalt,
+        configVersion: 2,
         updatedBy: fbUser.uid,
         updatedAt: serverTimestamp(),
       });
     } else {
       const cfg = cfgSnap.data() as AppConfig;
-      if (!cfg.studentAuthMode || !cfg.adminSalt) {
+      if (cfg.configVersion !== 2 || !cfg.studentAuthMode || !cfg.adminSalt) {
         await setDoc(doc(db, 'settings', 'appConfig'), {
-          loginMode: cfg.loginMode || 'both',
-          studentAuthMode: cfg.studentAuthMode ?? 'both',
+          loginMode: 'both',
+          studentAuthMode: 'both',
           showRankingToStudents: cfg.showRankingToStudents ?? true,
-          adminSalt: cfg.adminSalt || salt,
+          adminSalt: authenticatedSalt,
+          configVersion: 2,
           updatedBy: fbUser.uid,
           updatedAt: serverTimestamp(),
         });
@@ -213,6 +234,7 @@ export async function changeAdminPassword(params: {
   batch.set(authRef, {
     salt: nextSalt,
     passwordHash: nextHash,
+    policyVersion: 2,
     updatedBy: params.adminUid,
     updatedAt: serverTimestamp(),
   });
@@ -221,6 +243,7 @@ export async function changeAdminPassword(params: {
     studentAuthMode: cfg.studentAuthMode ?? 'both',
     showRankingToStudents: cfg.showRankingToStudents ?? true,
     adminSalt: nextSalt,
+    configVersion: 2,
     updatedBy: params.adminUid,
     updatedAt: serverTimestamp(),
   });
@@ -262,6 +285,7 @@ export async function updateAppConfig(params: {
       studentAuthMode: params.studentAuthMode,
       showRankingToStudents: params.showRankingToStudents,
       adminSalt,
+      configVersion: 2,
       updatedBy: params.adminUid,
       updatedAt: serverTimestamp(),
     });
@@ -313,40 +337,91 @@ export function subscribeAllLeaderboardAdmin(
   );
 }
 
-export async function syncRosterIndexes(entries: StudentRosterEntry[]): Promise<void> {
-  if (entries.length === 0) return;
-  const batch = writeBatch(db);
-  let hasOps = false;
+export async function syncRosterIndexes(
+  entries: StudentRosterEntry[],
+  users: UserProfile[] = []
+): Promise<void> {
+  if (entries.length === 0 && users.length === 0) return;
+  let batch = writeBatch(db);
+  let opsCount = 0;
+  const indexedEmails = new Set<string>();
 
-  for (const r of entries) {
-    const metaRef = doc(db, 'studentMeta', r.rosterId);
-    batch.set(metaRef, {
-      rosterId: r.rosterId,
-      displayName: r.displayName.slice(0, 60) || 'Estudiante',
-      rankingVisible: Boolean(r.rankingVisible),
-      updatedAt: serverTimestamp(),
-    });
-    hasOps = true;
+  const flushIfNeeded = async () => {
+    if (opsCount >= 400) {
+      await batch.commit();
+      batch = writeBatch(db);
+      opsCount = 0;
+    }
+  };
 
-    const trimmedKey = (r.accessKey || '').trim().toUpperCase();
-    if (trimmedKey) {
-      const keyHash = await accessKeyToHashId(trimmedKey);
-      batch.set(doc(db, 'accessKeys', keyHash), {
-        keyHash,
+  try {
+    for (const r of entries) {
+      const safeName = r.displayName.slice(0, 60) || 'Estudiante';
+      const visible = Boolean(r.rankingVisible);
+
+      const metaRef = doc(db, 'studentMeta', r.rosterId);
+      batch.set(metaRef, {
         rosterId: r.rosterId,
-        displayName: r.displayName.slice(0, 60) || 'Estudiante',
-        rankingVisible: Boolean(r.rankingVisible),
+        displayName: safeName,
+        rankingVisible: visible,
+        updatedAt: serverTimestamp(),
+      });
+      opsCount += 1;
+
+      const trimmedEmail = (r.email || '').trim().toLowerCase();
+      if (trimmedEmail && trimmedEmail.includes('@')) {
+        const emailHash = await emailToHashId(trimmedEmail);
+        indexedEmails.add(trimmedEmail);
+        batch.set(doc(db, 'emailIndex', emailHash), {
+          emailHash,
+          studentId: r.rosterId,
+          displayName: safeName,
+          rankingVisible: visible,
+          active: true,
+          updatedAt: serverTimestamp(),
+        });
+        opsCount += 1;
+      }
+
+      const trimmedKey = (r.accessKey || '').trim().toUpperCase();
+      if (trimmedKey) {
+        const keyHash = await accessKeyToHashId(trimmedKey);
+        batch.set(doc(db, 'accessKeys', keyHash), {
+          keyHash,
+          rosterId: r.rosterId,
+          displayName: safeName,
+          rankingVisible: visible,
+          active: true,
+          updatedAt: serverTimestamp(),
+        });
+        opsCount += 1;
+      }
+
+      await flushIfNeeded();
+    }
+
+    for (const u of users) {
+      const trimmedEmail = (u.email || '').trim().toLowerCase();
+      if (!trimmedEmail || !trimmedEmail.includes('@') || indexedEmails.has(trimmedEmail)) continue;
+      const emailHash = await emailToHashId(trimmedEmail);
+      indexedEmails.add(trimmedEmail);
+      batch.set(doc(db, 'emailIndex', emailHash), {
+        emailHash,
+        studentId: u.uid,
+        displayName: (u.displayName || trimmedEmail.split('@')[0] || 'Estudiante').slice(0, 60),
+        rankingVisible: u.rankingVisible ?? true,
         active: true,
         updatedAt: serverTimestamp(),
       });
+      opsCount += 1;
+      await flushIfNeeded();
     }
-  }
 
-  if (!hasOps) return;
-  try {
-    await batch.commit();
+    if (opsCount > 0) {
+      await batch.commit();
+    }
   } catch (err) {
-    console.warn('No se pudieron sincronizar índices de claves:', err);
+    console.warn('No se pudieron sincronizar índices de claves y correos:', err);
   }
 }
 
@@ -388,13 +463,15 @@ export async function importStudentsRoster(params: {
     if (email && (!email.includes('@') || email.length > 160)) continue;
 
     const existing = email ? rosterByEmail.get(email) : undefined;
+    const matchedUser = email ? userByEmail.get(email) : undefined;
     const rosterId = existing
       ? existing.rosterId
-      : email
-        ? await emailToRosterId(email)
-        : `stu_${generateRandomHex(16)}`;
+      : matchedUser
+        ? matchedUser.uid
+        : email
+          ? await emailToRosterId(email)
+          : `stu_${generateRandomHex(16)}`;
 
-    const matchedUser = email ? userByEmail.get(email) : undefined;
     const requestedKey = row.accessKey?.trim().toUpperCase().slice(0, 32);
 
     let accessKey: string;
@@ -417,6 +494,7 @@ export async function importStudentsRoster(params: {
     keyOwners.set(accessKey, rosterId);
     const linkedUid = existing?.linkedUid || matchedUser?.uid || rosterId;
     const rankingVisible = existing ? existing.rankingVisible : true;
+    const finalEmail = email || existing?.email || '';
 
     entriesToWrite.push({
       rosterId,
@@ -424,7 +502,7 @@ export async function importStudentsRoster(params: {
       oldAccessKey: (existing?.accessKey || '').trim().toUpperCase(),
       entry: {
         rosterId,
-        email,
+        email: finalEmail,
         displayName,
         accessKey,
         linkedUid,
@@ -433,7 +511,7 @@ export async function importStudentsRoster(params: {
     });
   }
 
-  const CHUNK_SIZE = 120;
+  const CHUNK_SIZE = 90;
   for (let i = 0; i < entriesToWrite.length; i += CHUNK_SIZE) {
     const chunk = entriesToWrite.slice(i, i + CHUNK_SIZE);
     const batch = writeBatch(db);
@@ -447,6 +525,7 @@ export async function importStudentsRoster(params: {
         });
       } else {
         batch.update(rosterRef, {
+          email: item.entry.email,
           displayName: item.entry.displayName,
           accessKey: item.entry.accessKey,
           linkedUid: item.entry.linkedUid,
@@ -460,6 +539,18 @@ export async function importStudentsRoster(params: {
         rankingVisible: item.entry.rankingVisible,
         updatedAt: serverTimestamp(),
       });
+
+      if (item.entry.email) {
+        const emailHash = await emailToHashId(item.entry.email);
+        batch.set(doc(db, 'emailIndex', emailHash), {
+          emailHash,
+          studentId: item.rosterId,
+          displayName: item.entry.displayName,
+          rankingVisible: item.entry.rankingVisible,
+          active: true,
+          updatedAt: serverTimestamp(),
+        });
+      }
 
       if (item.oldAccessKey && item.oldAccessKey !== item.entry.accessKey) {
         const oldHash = await accessKeyToHashId(item.oldAccessKey);
@@ -527,13 +618,14 @@ export async function assignStudentAccessKey(params: {
   const existing = snap.exists() ? (snap.data() as StudentRosterEntry) : null;
   const oldAccessKey = (existing?.accessKey || '').trim().toUpperCase();
   const finalDisplayName = existing?.displayName || displayName;
+  const finalEmail = email || existing?.email || '';
   const finalRankingVisible = existing ? existing.rankingVisible : true;
 
   const batch = writeBatch(db);
   if (!snap.exists()) {
     batch.set(ref, {
       rosterId,
-      email,
+      email: finalEmail,
       displayName: finalDisplayName,
       accessKey,
       linkedUid: params.linkedUid || rosterId,
@@ -543,6 +635,7 @@ export async function assignStudentAccessKey(params: {
     });
   } else {
     batch.update(ref, {
+      email: finalEmail,
       accessKey,
       displayName: finalDisplayName,
       linkedUid: params.linkedUid || existing?.linkedUid || rosterId,
@@ -556,6 +649,18 @@ export async function assignStudentAccessKey(params: {
     rankingVisible: finalRankingVisible,
     updatedAt: serverTimestamp(),
   });
+
+  if (finalEmail && finalEmail.includes('@')) {
+    const emailHash = await emailToHashId(finalEmail);
+    batch.set(doc(db, 'emailIndex', emailHash), {
+      emailHash,
+      studentId: rosterId,
+      displayName: finalDisplayName,
+      rankingVisible: finalRankingVisible,
+      active: true,
+      updatedAt: serverTimestamp(),
+    });
+  }
 
   if (oldAccessKey && oldAccessKey !== accessKey) {
     const oldHash = await accessKeyToHashId(oldAccessKey);
@@ -585,12 +690,15 @@ export async function setStudentRankingVisibility(params: {
   uid?: string;
   rosterId?: string;
   accessKey?: string;
+  email?: string;
   displayName?: string;
   visible: boolean;
 }): Promise<void> {
   const batch = writeBatch(db);
   let hasOps = false;
   const effectiveId = params.rosterId || params.uid;
+  let knownEmail = (params.email || '').trim().toLowerCase();
+  let knownDisplayName = params.displayName || 'Estudiante';
 
   if (params.rosterId) {
     const rosterRef = doc(db, 'roster', params.rosterId);
@@ -602,13 +710,16 @@ export async function setStudentRankingVisibility(params: {
     }
     if (rSnap.exists()) {
       const rData = rSnap.data() as StudentRosterEntry;
+      knownEmail = knownEmail || (rData.email || '').trim().toLowerCase();
+      knownDisplayName = rData.displayName || knownDisplayName;
+
       batch.update(rosterRef, {
         rankingVisible: params.visible,
         updatedAt: serverTimestamp(),
       });
       batch.set(doc(db, 'studentMeta', params.rosterId), {
         rosterId: params.rosterId,
-        displayName: rData.displayName,
+        displayName: knownDisplayName,
         rankingVisible: params.visible,
         updatedAt: serverTimestamp(),
       });
@@ -618,7 +729,7 @@ export async function setStudentRankingVisibility(params: {
         batch.set(doc(db, 'accessKeys', keyHash), {
           keyHash,
           rosterId: params.rosterId,
-          displayName: rData.displayName,
+          displayName: knownDisplayName,
           rankingVisible: params.visible,
           active: true,
           updatedAt: serverTimestamp(),
@@ -631,6 +742,19 @@ export async function setStudentRankingVisibility(params: {
       rosterId: effectiveId,
       displayName: params.displayName.slice(0, 60),
       rankingVisible: params.visible,
+      updatedAt: serverTimestamp(),
+    });
+    hasOps = true;
+  }
+
+  if (effectiveId && knownEmail && knownEmail.includes('@')) {
+    const emailHash = await emailToHashId(knownEmail);
+    batch.set(doc(db, 'emailIndex', emailHash), {
+      emailHash,
+      studentId: effectiveId,
+      displayName: knownDisplayName.slice(0, 60),
+      rankingVisible: params.visible,
+      active: true,
       updatedAt: serverTimestamp(),
     });
     hasOps = true;
@@ -775,6 +899,7 @@ export async function deleteStudentAccount(params: {
   uid?: string;
   rosterId?: string;
   accessKey?: string;
+  email?: string;
 }): Promise<void> {
   const refsToDelete: DocumentReference[] = [];
 
@@ -803,6 +928,11 @@ export async function deleteStudentAccount(params: {
   if (params.accessKey && params.accessKey.trim()) {
     const keyHash = await accessKeyToHashId(params.accessKey);
     refsToDelete.push(doc(db, 'accessKeys', keyHash));
+  }
+
+  if (params.email && params.email.trim().includes('@')) {
+    const emailHash = await emailToHashId(params.email);
+    refsToDelete.push(doc(db, 'emailIndex', emailHash));
   }
 
   if (refsToDelete.length > 0) {

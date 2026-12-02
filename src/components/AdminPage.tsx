@@ -195,14 +195,15 @@ export function AdminPage({
   }, [adminUnlocked, authUid]);
 
   useEffect(() => {
-    if (!adminUnlocked || rosterList.length === 0) return;
-    const signature = rosterList
-      .map((r) => `${r.rosterId}:${r.accessKey}:${r.rankingVisible}`)
-      .join('|');
+    if (!adminUnlocked || (rosterList.length === 0 && usersList.length === 0)) return;
+    const signature = [
+      ...rosterList.map((r) => `${r.rosterId}:${r.email}:${r.accessKey}:${r.rankingVisible}`),
+      ...usersList.map((u) => `${u.uid}:${u.email}:${u.rankingVisible}`),
+    ].join('|');
     if (syncedIndexSignatureRef.current === signature) return;
     syncedIndexSignatureRef.current = signature;
-    void syncRosterIndexes(rosterList);
-  }, [adminUnlocked, rosterList]);
+    void syncRosterIndexes(rosterList, usersList);
+  }, [adminUnlocked, rosterList, usersList]);
 
   const participants = useMemo<MergedParticipant[]>(() => {
     const map = new Map<string, MergedParticipant>();
@@ -357,6 +358,7 @@ export function AdminPage({
         uid: p.uid,
         rosterId: p.rosterId,
         accessKey: p.accessKey,
+        email: p.email,
         displayName: p.displayName,
         visible: !p.rankingVisible,
       });
@@ -418,6 +420,7 @@ export function AdminPage({
         uid: p.uid,
         rosterId: p.rosterId,
         accessKey: p.accessKey,
+        email: p.email,
       });
       setConfirmDeleteKey(null);
       setStatusNotice({
@@ -606,18 +609,18 @@ export function AdminPage({
       <div className="max-w-md mx-auto px-4 sm:px-6 py-16">
         <form
           onSubmit={(e) => void handleUnlockSubmit(e)}
-          className="bg-white border border-slate-200 rounded-2xl p-8 space-y-5"
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 space-y-5"
         >
           <div className="space-y-1.5 text-center">
-            <Lock className="w-9 h-9 text-indigo-700 mx-auto" />
-            <h1 className="text-2xl font-bold text-slate-900">Acceso de profesor / admin</h1>
-            <p className="text-sm text-slate-600">
+            <Lock className="w-9 h-9 text-indigo-700 dark:text-indigo-400 mx-auto" />
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Acceso de profesor / admin</h1>
+            <p className="text-sm text-slate-600 dark:text-slate-400">
               Introduce la contraseña de administración para gestionar el aula.
             </p>
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="admin-unlock-pwd" className="block text-sm font-medium text-slate-800">
+            <label htmlFor="admin-unlock-pwd" className="block text-sm font-medium text-slate-800 dark:text-slate-200">
               Contraseña de administrador
             </label>
             <input
@@ -627,12 +630,12 @@ export function AdminPage({
               onChange={(e) => setPasswordInput(e.target.value)}
               autoComplete="off"
               required
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-indigo-600"
+              className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-indigo-600"
             />
           </div>
 
           {unlockError && (
-            <div className="flex items-center gap-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+            <div className="flex items-center gap-2 text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-lg px-3 py-2">
               <XCircle className="w-4 h-4 shrink-0" />
               <span>{unlockError}</span>
             </div>
@@ -1325,7 +1328,7 @@ export function AdminPage({
                   Formas de entrada de los alumnos
                 </h2>
                 <p className="text-sm text-slate-600">
-                  Por defecto están activas ambas vías: acceso con correo electrónico (sin contraseña) o con la clave adjudicada.
+                  Por defecto están activas ambas vías: acceso solo con correo electrónico (sin contraseña) o solo con el código adjudicado.
                 </p>
               </div>
 
@@ -1340,9 +1343,9 @@ export function AdminPage({
                       : 'border-slate-200 hover:border-slate-300 bg-white'
                   }`}
                 >
-                  <div className="text-sm font-semibold text-slate-900">Correo o clave</div>
+                  <div className="text-sm font-semibold text-slate-900">Correo o código</div>
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    El alumno elige si entra con su correo sin contraseña o con su clave.
+                    El alumno elige si entra solo con su correo o solo con su código.
                   </p>
                 </button>
 
@@ -1372,9 +1375,9 @@ export function AdminPage({
                       : 'border-slate-200 hover:border-slate-300 bg-white'
                   }`}
                 >
-                  <div className="text-sm font-semibold text-slate-900">Solo clave</div>
+                  <div className="text-sm font-semibold text-slate-900">Solo código</div>
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Exige entrar con la clave individual adjudicada en este panel.
+                    Exige entrar con el código individual adjudicado en este panel.
                   </p>
                 </button>
               </div>

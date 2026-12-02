@@ -128,8 +128,8 @@ function AppContent() {
       if (firebaseUser) {
         setSessionResolved(false);
         const resolved = await resolveActiveSession(firebaseUser.uid);
-        setAdminUnlocked(resolved.adminActive);
-        setStudentSession(resolved.studentSession);
+        setAdminUnlocked((prev) => prev || resolved.adminActive);
+        setStudentSession((prev) => resolved.studentSession ?? prev);
         setSessionResolved(true);
       } else {
         setProfile(null);
@@ -219,8 +219,8 @@ function AppContent() {
         isAuthenticated={isAuthenticated}
         authLoading={!authReady || authBusy}
         showRankingLink={showRanking}
-        userDisplayName={profile?.displayName || user?.email || null}
-        userEmail={user?.email || null}
+        userDisplayName={profile?.displayName || (adminUnlocked ? 'Profesor / Admin' : user?.email) || null}
+        userEmail={profile?.email || user?.email || null}
         isDarkMode={isDarkMode}
         onToggleDarkMode={() => setIsDarkMode((prev) => !prev)}
         soundMuted={soundMuted}
@@ -295,12 +295,12 @@ function AppContent() {
                 />
               ) : (
                 <div className="max-w-lg mx-auto px-4 sm:px-6 py-16">
-                  <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-4">
-                    <h2 className="text-xl font-bold text-slate-900">
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center space-y-4">
+                    <h2 className="text-xl font-bold text-slate-900 dark:text-white">
                       Inicia sesión para practicar
                     </h2>
-                    <p className="text-sm text-slate-600 leading-relaxed">
-                      Debes identificarte primero con tu correo o clave para entrar en los ejercicios y guardar tu progreso.
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                      Debes identificarte primero con tu correo o código para entrar en los ejercicios y guardar tu progreso.
                     </p>
                     <button
                       type="button"
@@ -338,25 +338,25 @@ function AppContent() {
         )}
       </main>
 
-      <footer className="border-t border-slate-200 bg-white mt-16">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 mt-16 transition-colors">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
           <p>Numérica 4º ESO · Repaso de operaciones con números (Opción A)</p>
           <div className="flex items-center gap-5">
-            <button type="button" onClick={() => navigate('inicio')} className="hover:text-slate-900">
+            <button type="button" onClick={() => navigate('inicio')} className="hover:text-slate-900 dark:hover:text-white">
               Inicio
             </button>
-            <button type="button" onClick={() => navigate('temario')} className="hover:text-slate-900">
+            <button type="button" onClick={() => navigate('temario')} className="hover:text-slate-900 dark:hover:text-white">
               Ejercicios
             </button>
             {showRanking && (
-              <button type="button" onClick={() => navigate('clasificacion')} className="hover:text-slate-900">
+              <button type="button" onClick={() => navigate('clasificacion')} className="hover:text-slate-900 dark:hover:text-white">
                 Clasificación
               </button>
             )}
-            <button type="button" onClick={() => navigate('perfil')} className="hover:text-slate-900">
+            <button type="button" onClick={() => navigate('perfil')} className="hover:text-slate-900 dark:hover:text-white">
               Mi Perfil
             </button>
-            <button type="button" onClick={() => navigate('admin')} className="hover:text-slate-900">
+            <button type="button" onClick={() => navigate('admin')} className="hover:text-slate-900 dark:hover:text-white">
               Admin
             </button>
           </div>

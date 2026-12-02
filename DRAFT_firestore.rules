@@ -28,17 +28,24 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == authUid;
     }
 
+    function hasCurrentAdminPolicy() {
+      return exists(/databases/$(database)/documents/settings/adminAuth)
+        && ('policyVersion' in get(/databases/$(database)/documents/settings/adminAuth).data)
+        && get(/databases/$(database)/documents/settings/adminAuth).data.policyVersion == 2
+        && ('passwordHash' in get(/databases/$(database)/documents/settings/adminAuth).data);
+    }
+
     function matchesStoredAdminPasswordHash(candidateHash) {
       return candidateHash is string
         && candidateHash.size() == 64
         && candidateHash.matches('^[a-f0-9]{64}$')
         && (
           (
-            exists(/databases/$(database)/documents/settings/adminAuth)
+            hasCurrentAdminPolicy()
             && candidateHash == get(/databases/$(database)/documents/settings/adminAuth).data.passwordHash
           )
           || (
-            !exists(/databases/$(database)/documents/settings/adminAuth)
+            !hasCurrentAdminPolicy()
             && candidateHash == '70875e48635fa3fa8f1ec25df3425958ace350af466e92ac4f67da20ea557045'
           )
         );
@@ -48,9 +55,16 @@ service cloud.firestore {
       return isSignedIn()
         && exists(/databases/$(database)/documents/adminSessions/$(request.auth.uid))
         && (
-          !exists(/databases/$(database)/documents/settings/adminAuth)
-          || get(/databases/$(database)/documents/adminSessions/$(request.auth.uid)).data.authTokenHash
-             == get(/databases/$(database)/documents/settings/adminAuth).data.passwordHash
+          (
+            hasCurrentAdminPolicy()
+            && get(/databases/$(database)/documents/adminSessions/$(request.auth.uid)).data.authTokenHash
+               == get(/databases/$(database)/documents/settings/adminAuth).data.passwordHash
+          )
+          || (
+            !hasCurrentAdminPolicy()
+            && get(/databases/$(database)/documents/adminSessions/$(request.auth.uid)).data.authTokenHash
+               == '70875e48635fa3fa8f1ec25df3425958ace350af466e92ac4f67da20ea557045'
+          )
         );
     }
 
@@ -192,21 +206,23 @@ service cloud.firestore {
           'loginMode', 'studentAuthMode', 'showRankingToStudents', 'adminSalt', 'updatedBy', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'loginMode', 'studentAuthMode', 'showRankingToStudents', 'adminSalt', 'updatedBy', 'updatedAt'
+          'loginMode', 'studentAuthMode', 'showRankingToStudents', 'adminSalt', 'configVersion', 'updatedBy', 'updatedAt'
         ])
         && data.loginMode in ['both', 'email_only', 'key_only', 'email_and_key']
         && data.studentAuthMode in ['both', 'email_only', 'key_only']
         && data.showRankingToStudents is bool
         && data.adminSalt is string && data.adminSalt.size() >= 8 && data.adminSalt.size() <= 64
+        && (!('configVersion' in data) || (data.configVersion is int && data.configVersion >= 1 && data.configVersion <= 10))
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
         && data.updatedAt is timestamp;
     }
 
     function isValidAdminAuth(data) {
       return data.keys().hasAll(['salt', 'passwordHash', 'updatedBy', 'updatedAt'])
-        && data.keys().hasOnly(['salt', 'passwordHash', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['salt', 'passwordHash', 'policyVersion', 'updatedBy', 'updatedAt'])
         && data.salt is string && data.salt.size() >= 8 && data.salt.size() <= 64
         && data.passwordHash is string && data.passwordHash.size() == 64 && data.passwordHash.matches('^[a-f0-9]{64}$')
+        && (!('policyVersion' in data) || (data.policyVersion is int && data.policyVersion >= 1 && data.policyVersion <= 10))
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
         && data.updatedAt is timestamp;
     }
@@ -231,13 +247,19 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function hasCurrentAppConfig() {
+      return exists(/databases/$(database)/documents/settings/appConfig)
+        && ('configVersion' in get(/databases/$(database)/documents/settings/appConfig).data)
+        && get(/databases/$(database)/documents/settings/appConfig).data.configVersion == 2
+        && ('studentAuthMode' in get(/databases/$(database)/documents/settings/appConfig).data);
+    }
+
     function isAllowedStudentSessionClaim(data) {
       return (
         data.authMethod == 'email'
         && data.keyHash == ''
         && (
-          !exists(/databases/$(database)/documents/settings/appConfig)
-          || !('studentAuthMode' in get(/databases/$(database)/documents/settings/appConfig).data)
+          !hasCurrentAppConfig()
           || get(/databases/$(database)/documents/settings/appConfig).data.studentAuthMode in ['both', 'email_only']
         )
       ) || (
@@ -245,8 +267,7 @@ service cloud.firestore {
         && data.keyHash.size() == 68
         && data.keyHash.matches('^key_[a-f0-9]{64}$')
         && (
-          !exists(/databases/$(database)/documents/settings/appConfig)
-          || !('studentAuthMode' in get(/databases/$(database)/documents/settings/appConfig).data)
+          !hasCurrentAppConfig()
           || get(/databases/$(database)/documents/settings/appConfig).data.studentAuthMode in ['both', 'key_only']
         )
         && exists(/databases/$(database)/documents/accessKeys/$(data.keyHash))
@@ -260,6 +281,17 @@ service cloud.firestore {
         && data.keys().hasOnly(['keyHash', 'rosterId', 'displayName', 'rankingVisible', 'active', 'updatedAt'])
         && data.keyHash is string && data.keyHash == keyHash && data.keyHash.matches('^key_[a-f0-9]{64}$')
         && isValidId(data.rosterId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.rankingVisible is bool
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmailIndex(data, emailHash) {
+      return data.keys().hasAll(['emailHash', 'studentId', 'displayName', 'rankingVisible', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['emailHash', 'studentId', 'displayName', 'rankingVisible', 'active', 'updatedAt'])
+        && data.emailHash is string && data.emailHash == emailHash && data.emailHash.matches('^email_[a-f0-9]{64}$')
+        && isValidId(data.studentId)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
         && data.rankingVisible is bool
         && data.active is bool
@@ -353,6 +385,35 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(keyHash);
     }
 
+    // Hash-indexed Email lookup (Zero PII, no list)
+    match /emailIndex/{emailHash} {
+      allow get: if isSignedIn() && isValidId(emailHash);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(emailHash)
+        && isValidEmailIndex(incoming(), emailHash)
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            hasStudentSession(incoming().studentId)
+            && incoming().active == true
+            && (
+              (!exists(/databases/$(database)/documents/users/$(incoming().studentId)) && incoming().rankingVisible == true)
+              || (exists(/databases/$(database)/documents/users/$(incoming().studentId)) && incoming().rankingVisible == get(/databases/$(database)/documents/users/$(incoming().studentId)).data.rankingVisible)
+            )
+          )
+        );
+
+      allow update: if isAdmin()
+        && isValidId(emailHash)
+        && isValidEmailIndex(incoming(), emailHash)
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdmin() && isValidId(emailHash);
+    }
+
     // Pre-imported Student Metadata (Display name & ranking visibility only, zero PII)
     match /studentMeta/{studentId} {
       allow get: if isSignedIn() && isValidId(studentId);
@@ -389,6 +450,8 @@ service cloud.firestore {
             && incoming().rankingVisible == existing().rankingVisible
             && (
               incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+              ||
+              (existing().email == '' && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']))
               ||
               incoming().diff(existing()).affectedKeys().hasOnly(['verifiedAccessKey', 'updatedAt'])
               ||
@@ -511,7 +574,7 @@ service cloud.firestore {
         && isValidAdminAuth(incoming())
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'salt', 'passwordHash', 'updatedBy', 'updatedAt'
+          'salt', 'passwordHash', 'policyVersion', 'updatedBy', 'updatedAt'
         ]);
     }
 

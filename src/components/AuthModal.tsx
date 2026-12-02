@@ -136,18 +136,18 @@ export function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-6 py-5 border-b border-slate-200 flex items-start justify-between gap-4">
+      <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+        <div className="px-6 py-5 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4">
           <div className="space-y-1">
-            <h2 id="auth-modal-title" className="text-xl font-bold text-slate-900">
+            <h2 id="auth-modal-title" className="text-xl font-bold text-slate-900 dark:text-white">
               Acceso a Numérica 4º
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600">
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
               Elige cómo deseas entrar al aula virtual.
             </p>
           </div>
@@ -156,7 +156,7 @@ export function AuthModal({
             onClick={onClose}
             disabled={busy}
             aria-label="Cerrar ventana de acceso"
-            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+            className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -164,7 +164,7 @@ export function AuthModal({
 
         <div className="p-6 space-y-5">
           {/* Selector tabs */}
-          <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl">
+          <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
             {emailAllowed && (
               <button
                 type="button"
@@ -174,8 +174,8 @@ export function AuthModal({
                 }}
                 className={`px-2.5 py-2 text-xs font-medium rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 ${
                   tab === 'email'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <Mail className="w-3.5 h-3.5 shrink-0" />
@@ -191,12 +191,12 @@ export function AuthModal({
                 }}
                 className={`px-2.5 py-2 text-xs font-medium rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 ${
                   tab === 'key'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                <span>Con clave</span>
+                <span>Con código</span>
               </button>
             )}
             <button
@@ -207,8 +207,8 @@ export function AuthModal({
               }}
               className={`px-2.5 py-2 text-xs font-medium rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 ${
                 tab === 'admin'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
@@ -217,7 +217,7 @@ export function AuthModal({
           </div>
 
           {error && (
-            <div className="flex items-start gap-2 text-xs text-red-800 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5 leading-relaxed">
+            <div className="flex items-start gap-2 text-xs text-red-800 dark:text-red-200 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 rounded-xl px-3.5 py-2.5 leading-relaxed">
               <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
@@ -225,13 +225,13 @@ export function AuthModal({
 
           {tab === 'email' && (
             <form onSubmit={(e) => void handleEmailSubmit(e)} className="space-y-4">
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Entra directamente indicando tu correo electrónico, sin necesidad de contraseña.
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Entra directamente indicando solo tu correo electrónico, sin necesidad de contraseña ni código. Si ya tienes cuenta, recuperaremos tu perfil al instante.
               </p>
 
               <div className="space-y-3">
                 <div>
-                  <label htmlFor="login-email" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="login-email" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Correo electrónico del alumno
                   </label>
                   <input
@@ -242,12 +242,12 @@ export function AuthModal({
                     placeholder="alumno@instituto.es"
                     autoComplete="email"
                     required
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                    className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="login-name" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="login-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Nombre y apellidos (opcional si ya estás registrado)
                   </label>
                   <input
@@ -257,7 +257,7 @@ export function AuthModal({
                     onChange={(e) => setNameInput(e.target.value)}
                     placeholder="Tu nombre en clase"
                     maxLength={60}
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                    className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
                   />
                 </div>
               </div>
@@ -274,13 +274,13 @@ export function AuthModal({
 
           {tab === 'key' && (
             <form onSubmit={(e) => void handleKeySubmit(e)} className="space-y-4">
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Introduce la clave individual asignada por tu profesor desde el panel de control.
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Introduce únicamente el código individual asignado por tu profesor desde el panel de control.
               </p>
 
               <div>
-                <label htmlFor="login-key" className="block text-xs font-medium text-slate-700 mb-1">
-                  Clave de acceso del alumno
+                <label htmlFor="login-key" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Código de acceso del alumno
                 </label>
                 <input
                   id="login-key"
@@ -291,7 +291,7 @@ export function AuthModal({
                   autoComplete="off"
                   maxLength={32}
                   required
-                  className="w-full px-3.5 py-2.5 font-mono text-sm uppercase border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                  className="w-full px-3.5 py-2.5 font-mono text-sm uppercase bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
                 />
               </div>
 
@@ -300,19 +300,19 @@ export function AuthModal({
                 disabled={busy || !keyInput.trim()}
                 className="w-full py-2.5 px-4 text-sm font-medium text-white bg-indigo-700 hover:bg-indigo-800 disabled:opacity-60 rounded-lg transition-colors"
               >
-                {busy ? 'Validando clave...' : 'Entrar con clave'}
+                {busy ? 'Validando código...' : 'Entrar con código'}
               </button>
             </form>
           )}
 
           {tab === 'admin' && (
             <form onSubmit={(e) => void handleAdminSubmit(e)} className="space-y-4">
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Introduce la contraseña de profesor/administrador para gestionar alumnos, claves y ranking.
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Introduce la contraseña de profesor/administrador para gestionar alumnos, códigos y ranking.
               </p>
 
               <div>
-                <label htmlFor="login-admin-pwd" className="block text-xs font-medium text-slate-700 mb-1">
+                <label htmlFor="login-admin-pwd" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Contraseña de administrador
                 </label>
                 <div className="relative">
@@ -324,7 +324,7 @@ export function AuthModal({
                     onChange={(e) => setAdminPwd(e.target.value)}
                     autoComplete="off"
                     required
-                    className="w-full pl-9 pr-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                    className="w-full pl-9 pr-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
                   />
                 </div>
               </div>
